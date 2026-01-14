@@ -136,3 +136,10 @@ dmypy.json
 
 # Cython debug symbols
 cython_debug/
+
+# 知识库
+config/knowledge/
+# 提示词
+prompt.txt
+# 工作区
+workspace/

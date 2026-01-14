@@ -1,0 +1,24 @@
+{
+  "api": {
+    "base_url": "https://api.openai.com/v1",
+    "api_key": "",
+    "max_tokens": 4096,
+    "timeout": 180,
+    "max_retries": 2
+  },
+  "model_list_file": "model_list.txt",
+  "prompt_file": "prompt.txt",
+  "images_dir": "images",
+  "ground_truth_dir": "data/ground_truth",
+  "output_dir": "output",
+  "weights": {
+    "visual": 0.25,
+    "analysis": 0.25,
+    "diagnosis": 0.25,
+    "accuracy": 0.25
+  },
+  "concurrency": {
+    "max_workers": 5,
+    "model_max_workers": 3
+  }
+}

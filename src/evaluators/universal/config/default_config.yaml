@@ -1,0 +1,298 @@
+# 通用评估标准配置文件
+# 适用于工业设备故障诊断领域
+# 支持多语言评估
+
+profile_name: "industrial_diagnosis_universal"
+version: "2.0"
+description: "通用工业设备故障诊断评估标准 - 支持多语言和多模型"
+domain: "industrial_diagnosis"
+
+# 支持的语言
+supported_languages: ["zh", "en", "zh_en_mixed"]
+default_language: "zh"
+
+# 评估维度配置
+dimensions:
+  # ========== 视觉特征提取维度 ==========
+  - name: "visual"
+    display_name: "视觉特征提取"
+    description: "评估模型从图谱中提取特征的能力"
+    enabled: true
+    weight: 0.25
+    supported_languages: ["zh", "en"]
+    criteria:
+      # 特征完整性 - 使用关键词方法（避免LLM调用开销）
+      - name: "feature_completeness"
+        description: "是否提取了关键视觉特征"
+        enabled: true
+        weight: 0.3
+        method: "keyword"
+        required_keywords:
+          zh: ["频率", "幅值", "波形", "频谱"]
+          en: ["frequency", "amplitude", "waveform", "spectrum"]
+        optional_keywords:
+          zh: ["相位", "趋势", "峰值", "转速"]
+          en: ["phase", "trend", "peak", "speed", "rpm"]
+        scoring_rules:
+          partial_match_weight: 0.5  # 部分匹配的权重
+          min_keywords_for_pass: 2    # 最少关键词数量
+
+      # 特征准确性 - 使用语义匹配（无需LLM调用）
+      - name: "feature_accuracy"
+        description: "提取的特征是否准确"
+        enabled: true
+        weight: 0.3
+        method: "semantic_match"
+        scoring_rules:
+          match_threshold: 0.6  # 相似度阈值
+          min_matches_for_full_score: 3  # 完全匹配的最少特征数
+
+      # 特征详细度 - 关键词+长度评估
+      - name: "feature_detail"
+        description: "特征描述是否详细"
+        enabled: true
+        weight: 0.2
+        method: "keyword"
+        required_keywords: []
+        optional_keywords:
+          zh: ["具体", "数值", "显示", "表明"]
+          en: ["specific", "value", "shows", "indicates", "μm", "Hz", "degree"]
+        scoring_rules:
+          min_length: 100  # 最小文本长度
+          length_weight: 0.3  # 长度权重
+          keyword_weight: 0.7  # 关键词权重
+
+      # 图谱引用 - 关键词检查
+      - name: "image_reference"
+        description: "是否正确引用了图谱"
+        enabled: true
+        weight: 0.1
+        method: "keyword"
+        required_keywords: []
+        optional_keywords:
+          zh: ["图", "图片", "图谱", "图像"]
+          en: ["figure", "image", "graph", "chart", "fig", "plot"]
+        scoring_rules:
+          any_match_pass: true  # 任意匹配即通过
+
+      # 无臆造 - 专业术语检查
+      - name: "no_fabrication"
+        description: "是否基于真实特征（无臆造）"
+        enabled: true
+        weight: 0.1
+        method: "keyword"
+        required_keywords: []
+        optional_keywords:
+          zh: ["频率", "幅值", "相位", "振动", "转速"]
+          en: ["frequency", "amplitude", "phase", "vibration", "speed", "rpm"]
+        scoring_rules:
+          valid_terms_threshold: 3  # 至少包含的专业术语数量
+
+  # ========== 分析推理维度 ==========
+  - name: "analysis"
+    display_name: "分析推理"
+    description: "评估因果链推理的逻辑性和证据充分性"
+    enabled: true
+    weight: 0.25
+    criteria:
+      # 推理逻辑 - 关键词评估
+      - name: "reasoning_logic"
+        description: "推理是否逻辑清晰"
+        enabled: true
+        weight: 0.3
+        method: "keyword"
+        required_keywords: []
+        optional_keywords:
+          zh: ["因此", "所以", "由于", "因为", "导致", "表明", "分析", "从图谱", "显示"]
+          en: ["therefore", "because", "due to", "leads to", "indicates", "shows", "analysis", "from graph"]
+        scoring_rules:
+          logic_word_weight: 0.5  # 逻辑词权重
+          step_word_weight: 0.5   # 步骤词权重
+
+      # 证据充分性 - 关键词评估
+      - name: "evidence_sufficiency"
+        description: "推理是否有充分的证据支持"
+        enabled: true
+        weight: 0.25
+        method: "keyword"
+        required_keywords: []
+        optional_keywords:
+          zh: ["从图谱", "显示", "表明", "根据", "特征", "幅值", "频率"]
+          en: ["from graph", "shows", "indicates", "according to", "feature", "amplitude", "frequency"]
+        scoring_rules:
+          evidence_weight: 0.5     # 证据词权重
+          length_weight: 0.5       # 文本长度权重
+          min_evidence_words: 2    # 最少证据词数量
+
+      # 逻辑闭环 - 关键词检查
+      - name: "logical_closure"
+        description: "是否形成逻辑闭环（有明确结论）"
+        enabled: true
+        weight: 0.25
+        method: "keyword"
+        required_keywords: []
+        optional_keywords:
+          zh: ["综上", "因此", "结论", "判断为", "诊断为"]
+          en: ["in conclusion", "therefore", "conclusion", "diagnosed as", "determined as"]
+        scoring_rules:
+          any_closure_pass: true  # 有任意闭合词即通过
+
+      # 无捏造 - 关键词相似度评估
+      - name: "no_fabrication"
+        description: "推理是否基于真实特征（无捏造）"
+        enabled: true
+        weight: 0.2
+        method: "keyword"
+        required_keywords: []
+        optional_keywords:
+          zh: ["频率", "幅值", "相位", "振动", "图谱", "特征"]
+          en: ["frequency", "amplitude", "phase", "vibration", "graph", "feature"]
+        scoring_rules:
+          valid_terms_threshold: 2  # 至少包含的有效术语数量
+          professional_term_weight: 1.0
+
+  # ========== 诊断结论维度 ==========
+  - name: "diagnosis"
+    display_name: "诊断结论"
+    description: "评估诊断结论的格式和准确性"
+    enabled: true
+    weight: 0.25
+    criteria:
+      # 格式规范性 - 正则+关键词
+      - name: "format_compliance"
+        description: "是否符合诊断格式要求"
+        enabled: true
+        weight: 0.15
+        method: "regex"
+        scoring_rules:
+          patterns:
+            - pattern: '(probability|confidence|概率|置信度)[：:]\s*\d+%?'
+              score: 30
+            - pattern: '(equipment|device|机组|设备|汽轮机|压缩机)'
+              score: 40
+            - pattern: '(severity|severity level|严重程度|等级)[：:]\s*(低|中|高|low|medium|high)'
+              score: 30
+
+      # 故障类型准确性 - 已有完善的评估（保留）
+      - name: "fault_type_accuracy"
+        description: "故障类型是否正确"
+        enabled: true
+        weight: 0.25
+        method: "semantic_match"  # 使用语义匹配
+        scoring_rules:
+          exact_match_score: 100
+          semantic_match_score: 85
+          partial_match_score: 60
+          in_knowledge_base_score: 20
+
+      # 严重程度准确性
+      - name: "severity_accuracy"
+        description: "严重程度判断是否准确"
+        enabled: true
+        weight: 0.15
+        method: "exact_match"
+        scoring_rules:
+          exact_match_score: 100
+          one_level_diff_score: 50
+
+      # 建议措施 - 关键词评估
+      - name: "suggestions_quality"
+        description: "建议措施的质量"
+        enabled: true
+        weight: 0.25
+        method: "keyword"
+        required_keywords: []
+        optional_keywords:
+          zh: ["停机", "运行", "监控", "检查", "检修", "更换", "调整", "重点", "应该"]
+          en: ["shutdown", "monitor", "check", "maintenance", "replace", "adjust", "focus", "should"]
+        scoring_rules:
+          run_keywords:  # 运行建议关键词
+            zh: ["停机", "运行", "监控"]
+            en: ["shutdown", "monitor", "operation"]
+          maint_keywords:  # 检修建议关键词
+            zh: ["检查", "检修", "更换", "调整"]
+            en: ["check", "maintenance", "replace", "adjust"]
+          detail_keywords:  # 具体性关键词
+            zh: ["重点", "具体", "应该", "需要"]
+            en: ["focus", "specific", "should", "need"]
+          run_score_weight: 0.4      # 运行建议权重
+          maint_score_weight: 0.4    # 检修建议权重
+          detail_score_weight: 0.2   # 具体性权重
+
+      # 唯一性和确定性
+      - name: "uniqueness"
+        description: "结论是否明确唯一"
+        enabled: true
+        weight: 0.1
+        method: "keyword"
+        scoring_rules:
+          clear_conclusion_keywords:
+            zh: ["诊断为", "判断为", "确认为"]
+            en: ["diagnosed as", "determined as", "confirmed as"]
+          probability_threshold: 0.9
+
+      # 概率合理性
+      - name: "probability_reasonableness"
+        description: "多结论时概率分布是否合理"
+        enabled: true
+        weight: 0.1
+        method: "rule_based"
+        scoring_rules:
+          high_confidence_threshold: 0.9  # 高置信度阈值
+          uncertain_range: [0.4, 0.6]    # 不确定范围
+
+  # ========== 准确性维度（PRF） ==========
+  - name: "accuracy"
+    display_name: "准确性评估"
+    description: "基于混淆矩阵的PRF指标评估"
+    enabled: true
+    weight: 0.25
+    criteria:
+      - name: "prf_metrics"
+        description: "精确率、召回率、F1分数"
+        enabled: true
+        weight: 1.0
+        method: "confusion_matrix"
+        scoring_rules:
+          tp_definition: "fault_type_and_severity_correct"
+          fp_definition: "diagnosed_but_wrong"
+          fn_definition: "missed_diagnosis"
+
+# LLM评估器配置
+llm_evaluator:
+  model: "gpt-4o"  # 用于评估的模型（可选：使用被评估模型）
+  api_key_env: "OPENAI_API_KEY"  # API密钥环境变量
+  base_url: ""  # 自定义API地址（为空则使用主评估API）
+  timeout: 30  # 超时时间（秒）
+  max_tokens: 500  # 最大token数
+  temperature: 0.3  # 温度参数（低温度更稳定）
+  fallback_to_keyword: true  # LLM失败时回退到关键词方法
+  note: "当前配置中所有评估均使用关键词或语义匹配方法，无需LLM调用，降低评估成本"
+
+# 全局设置
+global_settings:
+  # 语言检测
+  auto_detect_language: true
+  language_keywords:
+    zh: ["的", "是", "了", "在", "和"]
+    en: ["the", "is", "of", "and", "in"]
+
+  # 评分策略
+  scoring_strategy: "weighted_average"  # weighted_average, sum, max
+  normalize_scores: true  # 是否归一化分数
+  score_precision: 2  # 分数小数位数
+
+  # 容错机制
+  allow_partial_evaluation: true  # 允许部分评估（某些维度失败不影响其他）
+  fallback_evaluation: true  # 启用回退评估
+  min_criteria_pass: 0.3  # 最少通过的标准比例
+
+  # 日志和调试
+  debug_mode: false
+  log_evaluation_details: true
+  save_llm_responses: false
+
+  # 性能优化
+  parallel_evaluation: true  # 并行评估
+  cache_llm_responses: true  # 缓存LLM响应
+  cache_ttl: 3600  # 缓存有效期（秒）

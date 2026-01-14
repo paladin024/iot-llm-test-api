@@ -1,0 +1,490 @@
+# ============================================================================
+# 工业旋转设备故障诊断评估系统 - 统一配置文件
+# ============================================================================
+# 这是通用评估框架的完整配置示例，包含了所有可配置选项
+# 使用方法：在 evaluate.py 中设置 universal_config_path="universal_evaluation_config.yaml"
+#
+# 配置说明：
+# 1. 此配置文件控制所有评估器的评估标准和权重
+# 2. 支持多语言评估（中文、英文、混合语言）
+# 3. 支持语义匹配（故障类型标准化）
+# 4. 可选启用LLM辅助评估（需要额外API调用）
+# 5. 与 evaluate.py 中的配置协同工作
+# ============================================================================
+
+profile_name: "industrial_diagnosis_full"
+version: "2.1"
+description: "工业设备故障诊断完整评估配置 - 支持所有评估维度"
+domain: "industrial_diagnosis"
+
+# 语言配置
+supported_languages: ["zh", "en", "zh_en_mixed"]
+default_language: "zh"
+auto_detect_language: true
+
+# 语言检测关键词
+language_keywords:
+  zh: ["的", "是", "了", "在", "和", "故障", "诊断", "分析"]
+  en: ["the", "is", "of", "and", "in", "fault", "diagnosis", "analysis"]
+
+# ============================================================================
+# 评估维度配置
+# ============================================================================
+# 注意：各维度的权重与 evaluate.py 中的权重配置协同工作
+# 此处定义的是各维度内部的子项权重
+# ============================================================================
+
+dimensions:
+  # --------------------------------------------------------------------------
+  # 视觉特征提取维度 (Visual)
+  # 对应 evaluate.py 中的 visual_weight 和 visual_*_weight 配置
+  # --------------------------------------------------------------------------
+  - name: "visual"
+    display_name: "视觉特征提取"
+    description: "评估模型从振动图谱中提取特征的能力"
+    enabled: true
+    weight: 0.25  # 与 evaluate.py visual_weight 对应
+    supported_languages: ["zh", "en"]
+
+    criteria:
+      # 1. 特征完整性 (30%)
+      - name: "completeness"
+        description: "是否提取了所有关键视觉特征"
+        enabled: true
+        weight: 0.3  # 与 evaluate.py visual_completeness_weight 对应
+        method: "hybrid"  # 关键词 + LLM 混合评估
+
+        # 必需关键词（每种语言）
+        required_keywords:
+          zh: ["频率", "幅值", "波形", "频谱"]
+          en: ["frequency", "amplitude", "waveform", "spectrum"]
+
+        # 可选关键词
+        optional_keywords:
+          zh: ["相位", "趋势", "峰值", "转速", "振动"]
+          en: ["phase", "trend", "peak", "speed", "rpm", "vibration"]
+
+        # 评分规则
+        scoring_rules:
+          partial_match_weight: 0.5  # 部分匹配权重
+          min_keywords_for_pass: 2    # 最少关键词数量
+
+        # LLM评估提示词（当 method="hybrid" 或 "llm" 时使用）
+        llm_prompt_template: |
+          评估以下特征提取的完整性：
+
+          **诊断结果**：
+          {diagnosis_text}
+
+          请评估：是否提取了振动图谱的关键特征（频率、幅值、波形、频谱等）？
+          给出0-100分的评分和理由。
+
+      # 2. 特征准确性 (30%)
+      - name: "accuracy"
+        description: "提取的特征数值、单位是否准确"
+        enabled: true
+        weight: 0.3  # 与 evaluate.py visual_accuracy_weight 对应
+        method: "semantic"  # 使用语义匹配
+
+        llm_prompt_template: |
+          评估以下特征提取的准确性：
+
+          **诊断结果**：
+          {diagnosis_text}
+
+          **专家标注的特征**：
+          {ground_truth_features}
+
+          请评估：提取的特征是否与实际图谱一致？数值是否准确？
+          给出0-100分的评分和理由。
+
+        llm_evaluation_criteria:
+          - "特征数值准确性"
+          - "特征描述准确性"
+          - "无明显错误"
+
+      # 3. 特征详细度 (20%)
+      - name: "detail"
+        description: "特征描述是否详细细致"
+        enabled: true
+        weight: 0.2  # 与 evaluate.py visual_detail_weight 对应
+        method: "keyword"
+
+        optional_keywords:
+          zh: ["具体", "数值", "显示", "表明", "微米", "Hz"]
+          en: ["specific", "value", "shows", "indicates", "μm", "Hz"]
+
+        scoring_rules:
+          min_length: 100  # 最小文本长度
+          length_weight: 0.3
+          keyword_weight: 0.7
+
+      # 4. 图谱引用 (10%)
+      - name: "reference"
+        description: "是否正确引用了图谱"
+        enabled: true
+        weight: 0.1  # 与 evaluate.py visual_reference_weight 对应
+        method: "keyword"
+
+        optional_keywords:
+          zh: ["图", "图片", "图谱", "图像"]
+          en: ["figure", "image", "graph", "chart", "fig"]
+
+        scoring_rules:
+          any_match_pass: true
+
+      # 5. 无臆造 (10%)
+      - name: "no_fabrication"
+        description: "是否仅基于真实图谱特征（无臆造）"
+        enabled: true
+        weight: 0.1  # 与 evaluate.py visual_no_fabrication_weight 对应
+        method: "keyword"
+
+        optional_keywords:
+          zh: ["频率", "幅值", "相位", "振动", "转速"]
+          en: ["frequency", "amplitude", "phase", "vibration", "speed"]
+
+        scoring_rules:
+          valid_terms_threshold: 3  # 至少包含的专业术语数量
+
+  # --------------------------------------------------------------------------
+  # 分析推理维度 (Analysis)
+  # 对应 evaluate.py 中的 analysis_weight 和 analysis_*_weight 配置
+  # --------------------------------------------------------------------------
+  - name: "analysis"
+    display_name: "分析推理"
+    description: "评估因果链推理的逻辑性和证据充分性"
+    enabled: true
+    weight: 0.25  # 与 evaluate.py analysis_weight 对应
+
+    criteria:
+      # 1. 推理逻辑 (30%)
+      - name: "logic"
+        description: "推理是否逻辑清晰"
+        enabled: true
+        weight: 0.3  # 与 evaluate.py analysis_logic_weight 对应
+        method: "hybrid"
+
+        optional_keywords:
+          zh: ["因此", "所以", "由于", "因为", "导致", "表明", "显示", "分析", "判断", "推断"]
+          en: ["therefore", "because", "due to", "causes", "indicates", "shows", "analyze", "determine", "infer"]
+
+        llm_prompt_template: |
+          评估以下推理的逻辑性：
+
+          {reasoning_text}
+
+          请评估：推理步骤是否清晰？逻辑是否连贯？因果关系是否合理？
+          给出0-100分的评分。
+
+      # 2. 证据充分性 (25%)
+      - name: "evidence"
+        description: "推理是否有充分的证据支持"
+        enabled: true
+        weight: 0.25  # 与 evaluate.py analysis_evidence_weight 对应
+        method: "llm"
+
+        optional_keywords:
+          zh: ["从图谱", "从波形", "从频谱", "从趋势", "如图", "显示", "表明"]
+          en: ["from graph", "from waveform", "from spectrum", "as shown", "shows", "indicates"]
+
+        llm_prompt_template: |
+          评估以下推理的证据充分性：
+
+          **推理文本**：
+          {reasoning_text}
+
+          **提取的特征**：
+          {features_text}
+
+          请评估：推理是否基于提取的特征？是否有足够的证据支持结论？
+          给出0-100分的评分。
+
+      # 3. 逻辑闭环 (25%)
+      - name: "closure"
+        description: "是否形成逻辑闭环（有明确结论）"
+        enabled: true
+        weight: 0.25  # 与 evaluate.py analysis_closure_weight 对应
+        method: "keyword"
+
+        optional_keywords:
+          zh: ["综上", "因此", "结论", "可以确定", "判断为", "诊断为", "属于"]
+          en: ["in conclusion", "therefore", "conclusion", "can be determined", "diagnosed as"]
+
+        scoring_rules:
+          any_closure_pass: true
+
+      # 4. 无捏造 (20%)
+      - name: "no_fabrication"
+        description: "推理是否基于真实特征（无捏造）"
+        enabled: true
+        weight: 0.2  # 与 evaluate.py analysis_no_fabrication_weight 对应
+        method: "semantic"
+
+        llm_prompt_template: |
+          评估以下推理是否存在捏造：
+
+          **推理文本**：
+          {reasoning_text}
+
+          **参考标准**：
+          {ground_truth_reasoning}
+
+          请评估：推理中是否有不基于真实特征的捏造内容？
+
+  # --------------------------------------------------------------------------
+  # 诊断结论维度 (Diagnosis)
+  # 对应 evaluate.py 中的 diagnosis_weight 和 diagnosis_*_weight 配置
+  # --------------------------------------------------------------------------
+  - name: "diagnosis"
+    display_name: "诊断结论"
+    description: "评估诊断结论的格式和准确性"
+    enabled: true
+    weight: 0.25  # 与 evaluate.py diagnosis_weight 对应
+
+    criteria:
+      # 1. 结论格式 (15%)
+      - name: "format"
+        description: "是否符合诊断格式要求"
+        enabled: true
+        weight: 0.15  # 与 evaluate.py diagnosis_format_weight 对应
+        method: "regex"
+
+        scoring_rules:
+          patterns:
+            # 概率字段 (30分)
+            - pattern: '(probability|confidence|概率|置信度)[：:]\s*\d+%?'
+              score: 30
+            # 设备字段 (40分)
+            - pattern: '(equipment|device|机组|设备|汽轮机|压缩机|turbine|compressor)'
+              score: 40
+            # 严重程度字段 (30分)
+            - pattern: '(severity|level|严重程度|等级)[：:]\s*(低|中|高|low|medium|high)'
+              score: 30
+
+      # 2. 故障类型 (25%)
+      - name: "fault_type"
+        description: "故障类型是否正确"
+        enabled: true
+        weight: 0.25  # 与 evaluate.py diagnosis_fault_type_weight 对应
+        method: "semantic_match"
+
+        scoring_rules:
+          exact_match_score: 100      # 完全匹配
+          semantic_match_score: 85    # 语义匹配
+          partial_match_score: 60     # 部分匹配
+          in_knowledge_base_score: 20 # 在知识库中
+
+      # 3. 严重程度 (15%)
+      - name: "severity"
+        description: "严重程度判断是否准确"
+        enabled: true
+        weight: 0.15  # 与 evaluate.py diagnosis_severity_weight 对应
+        method: "exact_match"
+
+        scoring_rules:
+          exact_match_score: 100
+          one_level_diff_score: 50  # 相差1级给50分
+
+      # 4. 建议措施 (25%)
+      - name: "suggestions"
+        description: "建议措施的质量"
+        enabled: true
+        weight: 0.25  # 与 evaluate.py diagnosis_suggestions_weight 对应
+        method: "keyword"
+
+        # 运行建议关键词
+        run_keywords:
+          zh: ["停机", "运行", "监控", "调整", "注意", "避免"]
+          en: ["shutdown", "operation", "monitor", "adjust", "avoid", "stop"]
+
+        # 检修建议关键词
+        maintenance_keywords:
+          zh: ["检查", "检修", "更换", "调整", "维修", "处理"]
+          en: ["check", "maintenance", "replace", "inspect", "repair"]
+
+        # 具体性指示词
+        detail_keywords:
+          zh: ["重点", "具体", "应该", "需要"]
+          en: ["key", "specific", "should", "need"]
+
+        llm_prompt_template: |
+          评估以下建议措施的质量：
+
+          **建议**：
+          {suggestions_text}
+
+          请评估：
+          1. 建议是否具体可执行？
+          2. 是否包含运行建议？
+          3. 是否包含检修建议？
+          4. 建议是否合理安全？
+
+          给出0-100分的评分和简要说明。
+
+      # 5. 唯一性 (10%)
+      - name: "uniqueness"
+        description: "结论是否明确唯一"
+        enabled: true
+        weight: 0.1  # 与 evaluate.py diagnosis_uniqueness_weight 对应
+        method: "keyword"
+
+        scoring_rules:
+          clear_conclusion_keywords:
+            zh: ["诊断为", "判断为", "确认为", "属于"]
+            en: ["diagnosed as", "determined as", "confirmed as"]
+          probability_threshold: 0.9
+
+      # 6. 概率合理性 (10%)
+      - name: "probability"
+        description: "多结论时概率分布是否合理"
+        enabled: true
+        weight: 0.1  # 与 evaluate.py diagnosis_probability_weight 对应
+        method: "rule_based"
+
+        scoring_rules:
+          high_confidence_threshold: 0.9
+          uncertain_range: [0.4, 0.6]
+
+  # --------------------------------------------------------------------------
+  # 准确性维度 (Accuracy - PRF)
+  # 对应 evaluate.py 中的 accuracy_weight 配置
+  # --------------------------------------------------------------------------
+  - name: "accuracy"
+    display_name: "准确性评估"
+    description: "基于混淆矩阵的PRF指标评估"
+    enabled: true
+    weight: 0.25  # 与 evaluate.py accuracy_weight 对应
+
+    criteria:
+      - name: "prf_metrics"
+        description: "精确率、召回率、F1分数"
+        enabled: true
+        weight: 1.0
+        method: "confusion_matrix"
+
+        scoring_rules:
+          # TP定义：故障类型和严重程度都正确
+          tp_definition: "fault_type_and_severity_correct"
+          # FP定义：诊断出故障但类型或程度错误
+          fp_definition: "diagnosed_but_wrong"
+          # FN定义：未诊断出实际存在的故障
+          fn_definition: "missed_diagnosis"
+
+          # 严重程度允许相差1级
+          severity_tolerance: 1
+
+# ============================================================================
+# 语义匹配配置
+# ============================================================================
+# 用于故障类型、特征的语义标准化和匹配
+# ============================================================================
+
+semantic_matching:
+  enabled: true
+  domain: "industrial_diagnosis"
+
+  # 故障类型标准化映射
+  fault_type_normalizations:
+    # 断叶片相关
+    断叶片: ["blade break", "blade fracture", "叶片断裂", "叶片损伤", "转子叶片断裂"]
+    不平衡: ["转子不平衡", "质量不平衡", "imbalance", "unbalance", "突发不平衡", "渐变不平衡"]
+    摩擦: ["汽封摩擦", "动静摩擦", "径向摩擦", "碰摩", "rub", "friction"]
+    弯曲: ["轴弯曲", "转子弯曲", "热弯曲", "bend", "bow"]
+    临界响应大: ["临界响应", "临界转速响应", "过临界", "临界"]
+    喘振: ["旋转失速", "surge", "stall"]
+    油膜振荡: ["油膜涡动", "oil whirl", "oil whip"]
+    不对中: ["转子不对中", "对中不良", "对中偏差", "misalignment"]
+    轴向位移: ["轴向位移大", "axial displacement"]
+    气流压力脉动: ["压力脉动", "气流脉动"]
+    密封环磨损: ["密封磨损", "seal wear"]
+    气体激振: ["气流激振", "gas excitation"]
+
+  # 特征关键词映射
+  feature_keywords:
+    频率: ["频率成分", "基频", "倍频", "1x", "2x", "0.5x", "工频", "谐波", "frequency"]
+    幅值: ["振动幅值", "振幅", "通频", "amplitude", "vibration"]
+    相位: ["相位角", "相位变化", "phase"]
+    波形: ["波形图", "时域波形", "正弦波", "waveform"]
+    频谱: ["频谱图", "频率谱", "幅值谱", "spectrum"]
+
+# ============================================================================
+# LLM评估器配置
+# ============================================================================
+# 当使用 method="llm" 或 method="hybrid" 时的LLM配置
+# ============================================================================
+
+llm_evaluator:
+  enabled: false  # 默认关闭LLM评估（需要额外API调用）
+  model: "gpt-4o"  # 用于评估的模型
+
+  # API配置（与主评估使用相同的API）
+  api_key_env: "OPENAI_API_KEY"
+  base_url: ""  # 畺空使用主评估的base_url
+  timeout: 30
+  max_tokens: 500
+  temperature: 0.3
+
+  # 回退机制
+  fallback_to_keyword: true  # LLM失败时回退到关键词方法
+  max_retries: 2
+  retry_delay: 1
+
+# ============================================================================
+# 全局设置
+# ============================================================================
+
+global_settings:
+  # 评分策略
+  scoring_strategy: "weighted_average"  # weighted_average, sum, max
+  normalize_scores: true  # 是否归一化分数
+  score_precision: 2  # 分数小数位数
+
+  # 容错机制
+  allow_partial_evaluation: true  # 允许部分评估
+  fallback_evaluation: true  # 启用回退评估
+  min_criteria_pass: 0.3  # 最少通过的标准比例
+
+  # 日志和调试
+  debug_mode: false
+  log_evaluation_details: true
+  save_llm_responses: false
+
+  # 性能优化
+  parallel_evaluation: true  # 并行评估
+  cache_llm_responses: true  # 缓存LLM响应
+  cache_ttl: 3600  # 缓存有效期（秒）
+
+# ============================================================================
+# 使用说明
+# ============================================================================
+#
+# 1. 完全启用通用框架（推荐）：
+#    在 evaluate.py 中设置：
+#    CONFIG.use_universal = True
+#    CONFIG.universal_config_path = "universal_evaluation_config.yaml"
+#    CONFIG.enable_semantic_match = True
+#    CONFIG.enable_llm_evaluation = False  # 需要额外API调用
+#
+# 2. 禁用通用框架（使用传统评估方法）：
+#    在 evaluate.py 中设置：
+#    CONFIG.use_universal = False
+#
+# 3. 仅启用语义匹配（推荐用于多语言）：
+#    在 evaluate.py 中设置：
+#    CONFIG.use_universal = True
+#    CONFIG.enable_semantic_match = True
+#    CONFIG.enable_llm_evaluation = False
+#
+# 4. 自定义权重：
+#    - 修改 evaluate.py 中的维度权重（visual_weight, analysis_weight等）
+#    - 修改 evaluate.py 中的子权重（visual_completeness_weight等）
+#    - 或修改此文件中各 criteria 的 weight 值
+#
+# 5. 添加新语言：
+#    在各 criteria 的 keywords 中添加新语言的映射
+#
+# 6. 故障类型自定义：
+#    修改 semantic_matching.fault_type_normalizations 部分
+#
+# ============================================================================
