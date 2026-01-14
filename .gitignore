@@ -143,3 +143,4 @@ config/knowledge/
 prompt.txt
 # 工作区
 workspace/
+.idea/
